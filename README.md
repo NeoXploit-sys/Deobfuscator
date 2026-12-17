@@ -1213,3 +1213,158 @@ RunService.Heartbeat:Connect(function()
         end
     end
 end)
+
+
+-- ==========================================
+-- 11. "Misc" Tab & Controls
+-- ==========================================
+local MiscTab = Window:AddTab("Misc", "wrench")
+local PerformanceBox = MiscTab:AddLeftGroupbox("Performance & Visuals")
+local ServerBox = MiscTab:AddRightGroupbox("Character & Server")
+
+local MiscSettings = {
+    BallVisualizer = false,
+    Spinbot = false,
+    SpinSpeed = 25,
+    Fullbright = false
+}
+
+-- Left Groupbox: Performance & Ball Visuals
+PerformanceBox:AddButton({
+    Text = "FPS Booster (Anti-Lag)",
+    Func = function()
+        local Lighting = game:GetService("Lighting")
+        Lighting.GlobalShadows = false
+        Lighting.FogEnd = 9e9
+
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("BasePart") then
+                obj.Material = Enum.Material.SmoothPlastic
+                obj.Reflectance = 0
+            elseif obj:IsA("Decal") or obj:IsA("Texture") then
+                obj.Transparency = 1
+            elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
+                obj.Enabled = false
+            end
+        end
+
+        Library:Notify("FPS Booster applied!", 3)
+    end
+})
+
+PerformanceBox:AddToggle("FullbrightToggle", {
+    Text = "Fullbright",
+    Default = false,
+    Callback = function(Value)
+        MiscSettings.Fullbright = Value
+        local Lighting = game:GetService("Lighting")
+        if Value then
+            Lighting.Brightness = 2
+            Lighting.ClockTime = 14
+            Lighting.GlobalShadows = false
+            Lighting.Ambient = Color3.fromRGB(200, 200, 200)
+        else
+            Lighting.Brightness = 1
+            Lighting.GlobalShadows = true
+            Lighting.Ambient = Color3.fromRGB(70, 70, 70)
+        end
+    end
+})
+
+PerformanceBox:AddDivider()
+
+PerformanceBox:AddToggle("BallVisualizerToggle", {
+    Text = "Ball Parry Range Circle",
+    Default = false,
+    Callback = function(Value)
+        MiscSettings.BallVisualizer = Value
+    end
+})
+
+-- Right Groupbox: Character & Server
+ServerBox:AddToggle("SpinbotToggle", {
+    Text = "Spinbot (Anti-Aim)",
+    Default = false,
+    Callback = function(Value)
+        MiscSettings.Spinbot = Value
+    end
+})
+
+ServerBox:AddSlider("SpinSpeedSlider", {
+    Text = "Spin Speed",
+    Default = 25,
+    Min = 5,
+    Max = 80,
+    Rounding = 0,
+    Callback = function(Value)
+        MiscSettings.SpinSpeed = Value
+    end
+})
+
+ServerBox:AddDivider()
+
+ServerBox:AddButton({
+    Text = "Rejoin Server",
+    Func = function()
+        local TeleportService = game:GetService("TeleportService")
+        TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+    end
+})
+
+ServerBox:AddButton({
+    Text = "Server Hop (Low Pop)",
+    Func = function()
+        local HttpService = game:GetService("HttpService")
+        local TeleportService = game:GetService("TeleportService")
+        local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
+
+        local success, response = pcall(function()
+            return HttpService:JSONDecode(game:HttpGet(url))
+        end)
+
+        if success and response and response.data then
+            for _, server in ipairs(response.data) do
+                if server.id ~= game.JobId and server.playing < server.maxPlayers then
+                    Library:Notify("Hopping to new server...", 3)
+                    TeleportService:TeleportToPlaceInstance(game.PlaceId, server.id, LocalPlayer)
+                    return
+                end
+            end
+        end
+        Library:Notify("No available servers found.", 3)
+    end
+})
+
+-- ==========================================
+-- 12. Misc Execution Loops (Visualizer & Spinbot)
+-- ==========================================
+local RangeRing = Instance.new("Part")
+RangeRing.Name = "BloxLuauParryRing"
+RangeRing.Shape = Enum.PartType.Cylinder
+RangeRing.Size = Vector3.new(0.15, 24, 24)
+RangeRing.Anchored = true
+RangeRing.CanCollide = false
+RangeRing.CanQuery = false
+RangeRing.Material = Enum.Material.ForceField
+RangeRing.Color = LightRed
+RangeRing.Transparency = 1
+RangeRing.Parent = workspace
+
+RunService.RenderStepped:Connect(function()
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+
+    -- Ball Parry Range Circle
+    if MiscSettings.BallVisualizer and root then
+        RangeRing.Transparency = 0.35
+        RangeRing.CFrame = CFrame.new(root.Position.X, root.Position.Y - 2.8, root.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
+    else
+        RangeRing.Transparency = 1
+    end
+
+    -- Spinbot
+    if MiscSettings.Spinbot and root then
+        root.CFrame = root.CFrame * CFrame.Angles(0, math.rad(MiscSettings.SpinSpeed), 0)
+    end
+end)
+
