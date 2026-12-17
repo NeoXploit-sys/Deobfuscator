@@ -1368,3 +1368,39 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
+
+-- ==========================================
+-- 13. "Scripts" Tab & External Loaders
+-- ==========================================
+local ScriptsTab = Window:AddTab("Scripts", "terminal")
+local AdminToolsBox = ScriptsTab:AddLeftGroupbox("Admin & Explorer Tools")
+
+AdminToolsBox:AddButton({
+    Text = "Infinite Yield",
+    Func = function()
+        Library:Notify("Loading Infinite Yield...", 3)
+        task.spawn(function()
+            local ok, err = pcall(function()
+                loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
+            end)
+            if not ok then
+                Library:Notify("Failed to load Infinite Yield.", 4)
+            end
+        end)
+    end
+})
+
+AdminToolsBox:AddButton({
+    Text = "Dex Explorer",
+    Func = function()
+        Library:Notify("Loading Dex Explorer...", 3)
+        task.spawn(function()
+            local ok, err = pcall(function()
+                loadstring(game:HttpGet("https://scriptblox.com/raw/Universal-Script-Dex-237996"))()
+            end)
+            if not ok then
+                Library:Notify("Failed to load Dex Explorer.", 4)
+            end
+        end)
+    end
+})
