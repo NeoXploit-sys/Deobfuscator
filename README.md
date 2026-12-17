@@ -659,22 +659,90 @@ end)
 -- 8. "Combat" Tab & Controls
 -- ==========================================
 local CombatTab = Window:AddTab("Combat", "swords")
-local ParryBox = CombatTab:AddLeftGroupbox("Ball Defense")
+local ParryBox = CombatTab:AddLeftGroupbox("Ball Defense & Offense")
 local SurvivalBox = CombatTab:AddRightGroupbox("Position & Anti-Proximity")
 
 local CombatSettings = {
     AutoParry = false,
+    AutoSpam = false,
+    SpamDistance = 16,
+    CurveShot = false,
+    CurveDirection = "Up",
+    AutoAbility = false,
+    AbilityDistance = 14,
     SafeZone = false,
     DodgeClosePlayers = false,
     Keep100Studs = false
 }
 
--- Left Groupbox: Auto Parry
+-- Left Groupbox: Ball Defense & Offense
 ParryBox:AddToggle("AutoParryToggle", {
     Text = "Auto Parry",
     Default = false,
     Callback = function(Value)
         CombatSettings.AutoParry = Value
+    end
+})
+
+ParryBox:AddDivider()
+
+ParryBox:AddToggle("AutoSpamToggle", {
+    Text = "Auto Spam (Clash Mode)",
+    Default = false,
+    Callback = function(Value)
+        CombatSettings.AutoSpam = Value
+    end
+})
+
+ParryBox:AddSlider("SpamDistSlider", {
+    Text = "Clash Detection Distance",
+    Default = 16,
+    Min = 8,
+    Max = 35,
+    Rounding = 0,
+    Callback = function(Value)
+        CombatSettings.SpamDistance = Value
+    end
+})
+
+ParryBox:AddDivider()
+
+ParryBox:AddToggle("CurveShotToggle", {
+    Text = "Curve Shot (Camera Flick)",
+    Default = false,
+    Callback = function(Value)
+        CombatSettings.CurveShot = Value
+    end
+})
+
+ParryBox:AddDropdown("CurveDirDropdown", {
+    Values = {"Up", "Left", "Right", "Random"},
+    Default = 1,
+    Multi = false,
+    Text = "Curve Direction",
+    Callback = function(Value)
+        CombatSettings.CurveDirection = Value
+    end
+})
+
+ParryBox:AddDivider()
+
+ParryBox:AddToggle("AutoAbilityToggle", {
+    Text = "Auto Ability (Panic Use)",
+    Default = false,
+    Callback = function(Value)
+        CombatSettings.AutoAbility = Value
+    end
+})
+
+ParryBox:AddSlider("AbilityDistSlider", {
+    Text = "Ability Trigger Distance",
+    Default = 14,
+    Min = 6,
+    Max = 30,
+    Rounding = 0,
+    Callback = function(Value)
+        CombatSettings.AbilityDistance = Value
     end
 })
 
@@ -690,7 +758,6 @@ local function ToggleSafeZone(state)
         if not root then return end
         SavedPositionCFrame = root.CFrame
 
-        -- Create tall pillar underneath the player
         local pillarHeight = 140
         local pillar = Instance.new("Part")
         pillar.Name = "BloxLuauSafePillar"
@@ -750,7 +817,7 @@ SurvivalBox:AddToggle("Keep100StudsToggle", {
 })
 
 -- ==========================================
--- 9. Auto Parry Engine (Integrated)
+-- 9. Auto Parry, Curve, Spam & Ability Engine
 -- ==========================================
 local VirtualInputManager = game:GetService("VirtualInputManager")
 
@@ -762,6 +829,8 @@ local RAIO_HITBOX_JOGADOR = 5.0
 local COOLDOWN_ABSOLUTO = 0.25
 
 local ultimoClique = 0
+local ultimoSpam = 0
+local ultimaHabilidade = 0
 local ultimoScanBolas = 0
 local jaDefendeuNesteHighlight = false
 local partesAlvo = {}
@@ -814,20 +883,63 @@ local function atualizarListaBolas()
     end
 end
 
-local function dispararDefesa()
+-- Executes a fast camera flick on parry so the ball curves
+local function executarCurveFlick()
+    if not CombatSettings.CurveShot then return end
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+
+    local originalCFrame = cam.CFrame
+    local dir = CombatSettings.CurveDirection
+    if dir == "Random" then
+        local opts = {"Up", "Left", "Right"}
+        dir = opts[math.random(1, #opts)]
+    end
+
+    local flickAngle = CFrame.new()
+    if dir == "Up" then
+        flickAngle = CFrame.Angles(math.rad(65), 0, 0)
+    elseif dir == "Left" then
+        flickAngle = CFrame.Angles(0, math.rad(75), 0)
+    elseif dir == "Right" then
+        flickAngle = CFrame.Angles(0, math.rad(-75), 0)
+    end
+
+    cam.CFrame = originalCFrame * flickAngle
+    task.delay(0.045, function()
+        if workspace.CurrentCamera then
+            workspace.CurrentCamera.CFrame = originalCFrame
+        end
+    end)
+end
+
+local function dispararDefesa(ignorarCooldown)
     local agora = os.clock()
-    if agora - ultimoClique < COOLDOWN_ABSOLUTO then
+    if not ignorarCooldown and (agora - ultimoClique < COOLDOWN_ABSOLUTO) then
         return false
     end
     ultimoClique = agora
 
     task.spawn(function()
+        executarCurveFlick()
         VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.F, false, game)
         task.wait(0.012)
         VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.F, false, game)
     end)
 
     return true
+end
+
+local function dispararHabilidade()
+    local agora = os.clock()
+    if agora - ultimaHabilidade < 1.5 then return end
+    ultimaHabilidade = agora
+
+    task.spawn(function()
+        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Q, false, game)
+        task.wait(0.015)
+        VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Q, false, game)
+    end)
 end
 
 local function obterDadosMovimento(part, agora)
@@ -874,7 +986,8 @@ local function obterDadosMovimento(part, agora)
 end
 
 RunService.PreRender:Connect(function()
-    if not CombatSettings.AutoParry then
+    local anyCombatActive = CombatSettings.AutoParry or CombatSettings.AutoSpam or CombatSettings.AutoAbility
+    if not anyCombatActive then
         jaDefendeuNesteHighlight = false
         return
     end
@@ -905,7 +1018,55 @@ RunService.PreRender:Connect(function()
         return
     end
 
+    -- Check closest ball & closest enemy for Auto Spam / Auto Ability
+    local menorDistBola = math.huge
+    for _, part in ipairs(partesAlvo) do
+        if part and part.Parent then
+            local d = (part.Position - root.Position).Magnitude
+            if d < menorDistBola then
+                menorDistBola = d
+            end
+        end
+    end
+
     local souAlvo = estaComParryHighlight(char)
+
+    -- Auto Ability: Triggers Q if ball is dangerously close while targeted
+    if CombatSettings.AutoAbility and souAlvo and menorDistBola <= CombatSettings.AbilityDistance then
+        dispararHabilidade()
+    end
+
+    -- Auto Spam (Clash Mode): Rapidly parries when an enemy is in melee clash range and ball is near
+    if CombatSettings.AutoSpam and menorDistBola <= (CombatSettings.SpamDistance + 10) then
+        local aliveFolder = workspace:FindFirstChild("Alive") or workspace:FindFirstChild("Alives")
+        local inimigoPerto = false
+
+        for _, other in ipairs(Players:GetPlayers()) do
+            if other ~= LocalPlayer and other.Character then
+                local oChar = other.Character
+                if not aliveFolder or oChar:IsDescendantOf(aliveFolder) then
+                    local oRoot = oChar:FindFirstChild("HumanoidRootPart")
+                    if oRoot and (oRoot.Position - root.Position).Magnitude <= CombatSettings.SpamDistance then
+                        inimigoPerto = true
+                        break
+                    end
+                end
+            end
+        end
+
+        if inimigoPerto and (agora - ultimoSpam >= 0.04) then
+            ultimoSpam = agora
+            dispararDefesa(true)
+            return
+        end
+    end
+
+    -- Standard Auto Parry Logic
+    if not CombatSettings.AutoParry then
+        jaDefendeuNesteHighlight = false
+        return
+    end
+
     if not souAlvo then
         jaDefendeuNesteHighlight = false
         return
@@ -968,7 +1129,7 @@ RunService.PreRender:Connect(function()
 
     local janelaIdeal = TEMPO_ANTECEDENCIA_CLIQUE + (pingCompleto * 0.7)
     if menorTempoImpacto <= janelaIdeal then
-        if dispararDefesa() then
+        if dispararDefesa(false) then
             jaDefendeuNesteHighlight = true
         end
     end
@@ -991,10 +1152,8 @@ local function GetSafeWallPosition(originPos, direction, desiredDistance, ignore
     rayParams.FilterType = Enum.RaycastFilterType.Exclude
     rayParams.FilterDescendantsInstances = ignoreList
 
-    -- Cast ray to check for walls before teleporting
     local result = workspace:Raycast(originPos, flatDir * desiredDistance, rayParams)
     if result then
-        -- Stop 3.5 studs before hitting the wall
         local safeDist = math.max(0, result.Distance - 3.5)
         return originPos + (flatDir * safeDist)
     end
@@ -1023,7 +1182,6 @@ RunService.Heartbeat:Connect(function()
     for _, otherPlayer in ipairs(Players:GetPlayers()) do
         if otherPlayer ~= LocalPlayer and otherPlayer.Character then
             local otherChar = otherPlayer.Character
-            -- Only check active arena players if Alive folder exists
             if aliveFolder and not otherChar:IsDescendantOf(aliveFolder) then
                 continue
             end
@@ -1034,7 +1192,6 @@ RunService.Heartbeat:Connect(function()
                 local flatOffset = Vector3.new(offset.X, 0, offset.Z)
                 local dist = flatOffset.Magnitude
 
-                -- Option 2: Keep 100 studs away from all players without crossing walls
                 if CombatSettings.Keep100Studs and dist < 100 then
                     local awayDir = (dist > 0.1) and flatOffset.Unit or (-root.CFrame.LookVector)
                     local neededPush = (100 - dist) + 2
@@ -1042,7 +1199,6 @@ RunService.Heartbeat:Connect(function()
                     root.CFrame = CFrame.new(targetPos) * (root.CFrame - root.CFrame.Position)
                     break
 
-                -- Option 1: Detect player getting close (< 25 studs) and teleport backwards safely
                 elseif CombatSettings.DodgeClosePlayers and dist < 25 then
                     local now = os.clock()
                     if now - LastDodgeTime >= 0.15 then
