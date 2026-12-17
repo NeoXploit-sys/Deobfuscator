@@ -20,7 +20,7 @@ local HubLogo = "rbxthumb://type=Asset&id=103390658439478&w=150&h=150"
 -- ==========================================
 local Window = Library:CreateWindow({
     Title = "   BloxLuau", -- Espaços extras afastam o logo para a esquerda
-    Footer = "Made by BloxLuau & BloxLuauREVERSE",
+    Footer = "Made by BloxLuauREVERSE",
     Icon = HubLogo,
     NotifySide = "Right",
     ShowCustomCursor = false,
@@ -1512,11 +1512,10 @@ SaveManager:LoadAutoloadConfig()
 
 Library:Notify("BloxLuau loaded! Welcome.", 4)
 
-
 -- ==========================================
 -- 13.5. "Credits" Tab (English & Portuguese)
 -- ==========================================
-local CreditsTab = Window:AddTab("Credits", "info")
+local CreditsTab = Window:AddTab("Credits", "user")
 local CreditsENBox = CreditsTab:AddLeftGroupbox("Credits & Development (EN)")
 local CreditsPTBox = CreditsTab:AddRightGroupbox("Créditos & Desenvolvimento (PT-BR)")
 
