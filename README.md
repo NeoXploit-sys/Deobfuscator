@@ -654,3 +654,406 @@ RunService.RenderStepped:Connect(function()
         end
     end
 end)
+
+-- ==========================================
+-- 8. "Combat" Tab & Controls
+-- ==========================================
+local CombatTab = Window:AddTab("Combat", "swords")
+local ParryBox = CombatTab:AddLeftGroupbox("Ball Defense")
+local SurvivalBox = CombatTab:AddRightGroupbox("Position & Anti-Proximity")
+
+local CombatSettings = {
+    AutoParry = false,
+    SafeZone = false,
+    DodgeClosePlayers = false,
+    Keep100Studs = false
+}
+
+-- Left Groupbox: Auto Parry
+ParryBox:AddToggle("AutoParryToggle", {
+    Text = "Auto Parry",
+    Default = false,
+    Callback = function(Value)
+        CombatSettings.AutoParry = Value
+    end
+})
+
+-- Right Groupbox: Safe Zone & Anti-Proximity
+local SafeZonePillar = nil
+local SavedPositionCFrame = nil
+
+local function ToggleSafeZone(state)
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+
+    if state then
+        if not root then return end
+        SavedPositionCFrame = root.CFrame
+
+        -- Create tall pillar underneath the player
+        local pillarHeight = 140
+        local pillar = Instance.new("Part")
+        pillar.Name = "BloxLuauSafePillar"
+        pillar.Size = Vector3.new(14, pillarHeight, 14)
+        pillar.Anchored = true
+        pillar.CanCollide = true
+        pillar.Material = Enum.Material.SmoothPlastic
+        pillar.Color = Color3.fromRGB(25, 25, 25)
+        pillar.CFrame = CFrame.new(root.Position.X, root.Position.Y + (pillarHeight / 2) - 3, root.Position.Z)
+        pillar.Parent = workspace
+
+        local highlight = Instance.new("SelectionBox")
+        highlight.Adornee = pillar
+        highlight.Color3 = LightRed
+        highlight.LineThickness = 0.05
+        highlight.Parent = pillar
+
+        SafeZonePillar = pillar
+        root.CFrame = CFrame.new(pillar.Position.X, pillar.Position.Y + (pillarHeight / 2) + 3.5, pillar.Position.Z)
+    else
+        if SafeZonePillar then
+            SafeZonePillar:Destroy()
+            SafeZonePillar = nil
+        end
+        if root and SavedPositionCFrame then
+            root.CFrame = SavedPositionCFrame
+            SavedPositionCFrame = nil
+        end
+    end
+end
+
+SurvivalBox:AddToggle("SafeZoneToggle", {
+    Text = "Safe Zone (High Pillar)",
+    Default = false,
+    Callback = function(Value)
+        CombatSettings.SafeZone = Value
+        ToggleSafeZone(Value)
+    end
+})
+
+SurvivalBox:AddDivider()
+
+SurvivalBox:AddToggle("DodgeCloseToggle", {
+    Text = "Teleport Back on Close Player",
+    Default = false,
+    Callback = function(Value)
+        CombatSettings.DodgeClosePlayers = Value
+    end
+})
+
+SurvivalBox:AddToggle("Keep100StudsToggle", {
+    Text = "Keep 100 Studs Distance",
+    Default = false,
+    Callback = function(Value)
+        CombatSettings.Keep100Studs = Value
+    end
+})
+
+-- ==========================================
+-- 9. Auto Parry Engine (Integrated)
+-- ==========================================
+local VirtualInputManager = game:GetService("VirtualInputManager")
+
+local PASTA_BOLAS = "Balls"
+local NOME_HIGHLIGHT = "ParryHighlighter"
+local TEMPO_ANTECEDENCIA_CLIQUE = 0.28
+local INTERVALO_SCAN_BOLAS = 0.01
+local RAIO_HITBOX_JOGADOR = 5.0
+local COOLDOWN_ABSOLUTO = 0.25
+
+local ultimoClique = 0
+local ultimoScanBolas = 0
+local jaDefendeuNesteHighlight = false
+local partesAlvo = {}
+local estadoBolas = {}
+
+local function obterMeuPersonagemEmAlive()
+    local pastaAlive = workspace:FindFirstChild("Alive") or workspace:FindFirstChild("Alives")
+    if pastaAlive then
+        local charNaPasta = pastaAlive:FindFirstChild(LocalPlayer.Name)
+        if charNaPasta then
+            return charNaPasta
+        end
+    end
+    return LocalPlayer.Character
+end
+
+local function estaComParryHighlight(char)
+    if not char then return false end
+
+    local highlight = char:FindFirstChild(NOME_HIGHLIGHT) or char:FindFirstChildWhichIsA("Highlight")
+    if not highlight or not highlight:IsA("Highlight") or not highlight.Enabled then
+        return false
+    end
+
+    if highlight.Name == NOME_HIGHLIGHT then
+        return true
+    end
+
+    local corFill = highlight.FillColor
+    local corOutline = highlight.OutlineColor
+    return (corFill.R > 0.6 and corFill.G < 0.35 and corFill.B < 0.35)
+        or (corOutline.R > 0.6 and corOutline.G < 0.35 and corOutline.B < 0.35)
+end
+
+local function atualizarListaBolas()
+    table.clear(partesAlvo)
+
+    local pasta = workspace:FindFirstChild(PASTA_BOLAS)
+    if not pasta then return end
+
+    for _, child in ipairs(pasta:GetChildren()) do
+        if child:IsA("BasePart") then
+            table.insert(partesAlvo, child)
+        elseif child:IsA("Model") then
+            local partePrincipal = child.PrimaryPart or child:FindFirstChildWhichIsA("BasePart")
+            if partePrincipal then
+                table.insert(partesAlvo, partePrincipal)
+            end
+        end
+    end
+end
+
+local function dispararDefesa()
+    local agora = os.clock()
+    if agora - ultimoClique < COOLDOWN_ABSOLUTO then
+        return false
+    end
+    ultimoClique = agora
+
+    task.spawn(function()
+        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.F, false, game)
+        task.wait(0.012)
+        VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.F, false, game)
+    end)
+
+    return true
+end
+
+local function obterDadosMovimento(part, agora)
+    local posAtual = part.Position
+    local estado = estadoBolas[part]
+
+    if not estado then
+        estado = {
+            pos = posAtual,
+            tempo = agora,
+            ultimaDirecao = Vector3.zero,
+            taxaCurva = Vector3.zero
+        }
+        estadoBolas[part] = estado
+        return Vector3.zero, estado
+    end
+
+    local velFisica = part.AssemblyLinearVelocity
+    local velocidade = velFisica
+    local dt = agora - estado.tempo
+
+    if velFisica.Magnitude <= 1 then
+        velocidade = (dt > 0) and ((posAtual - estado.pos) / dt) or Vector3.zero
+    end
+
+    if velocidade.Magnitude > 2 and dt > 0 and dt < 0.25 then
+        local dirAtual = velocidade.Unit
+        if estado.ultimaDirecao.Magnitude > 0 then
+            local mudancaAngulo = estado.ultimaDirecao:Dot(dirAtual)
+            if mudancaAngulo < 0.25 then
+                estado.taxaCurva = Vector3.zero
+            else
+                local deltaDir = (dirAtual - estado.ultimaDirecao) / dt
+                estado.taxaCurva = estado.taxaCurva:Lerp(deltaDir, 0.5)
+            end
+        end
+        estado.ultimaDirecao = dirAtual
+    end
+
+    estado.pos = posAtual
+    estado.tempo = agora
+
+    return velocidade, estado
+end
+
+RunService.PreRender:Connect(function()
+    if not CombatSettings.AutoParry then
+        jaDefendeuNesteHighlight = false
+        return
+    end
+
+    local agora = os.clock()
+
+    if agora - ultimoScanBolas >= INTERVALO_SCAN_BOLAS then
+        ultimoScanBolas = agora
+        atualizarListaBolas()
+
+        for part in pairs(estadoBolas) do
+            if not part or not part.Parent then
+                estadoBolas[part] = nil
+            end
+        end
+    end
+
+    local char = obterMeuPersonagemEmAlive()
+    if not char then
+        jaDefendeuNesteHighlight = false
+        return
+    end
+
+    local root = char:FindFirstChild("HumanoidRootPart")
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    if not root or not humanoid or humanoid.Health <= 0 then
+        jaDefendeuNesteHighlight = false
+        return
+    end
+
+    local souAlvo = estaComParryHighlight(char)
+    if not souAlvo then
+        jaDefendeuNesteHighlight = false
+        return
+    end
+
+    if jaDefendeuNesteHighlight then
+        return
+    end
+
+    local velJogador = root.AssemblyLinearVelocity
+    local pingCompleto = math.clamp(LocalPlayer:GetNetworkPing(), 0.02, 0.30)
+    local posJogadorPrevista = root.Position + (velJogador * (pingCompleto * 0.5))
+
+    local menorTempoImpacto = math.huge
+
+    for _, part in ipairs(partesAlvo) do
+        if part and part.Parent then
+            local velocidade, estado = obterDadosMovimento(part, agora)
+            local rapidez = velocidade.Magnitude
+
+            if rapidez > 1.5 then
+                local direcaoBola = velocidade.Unit
+                local vetorParaJogador = posJogadorPrevista - part.Position
+                local distancia = vetorParaJogador.Magnitude
+
+                if distancia > 0.05 then
+                    local direcaoParaJogador = vetorParaJogador.Unit
+                    local alinhamentoReto = direcaoBola:Dot(direcaoParaJogador)
+
+                    if alinhamentoReto > 0.1 then
+                        local velAproximacao = math.max(rapidez * 0.6, rapidez - velJogador:Dot(direcaoParaJogador))
+                        local distanciaEfetiva = math.max(0, distancia - RAIO_HITBOX_JOGADOR)
+                        local tempoParaImpacto = distanciaEfetiva / velAproximacao
+
+                        local tempoProjecaoCurva = math.clamp(tempoParaImpacto, 0.05, 0.30)
+                        local vetorCurvado = direcaoBola + (estado.taxaCurva * tempoProjecaoCurva)
+                        local direcaoCurvada = (vetorCurvado.Magnitude > 0.01) and vetorCurvado.Unit or direcaoBola
+
+                        local alinhamentoCurva = direcaoCurvada:Dot(direcaoParaJogador)
+                        local melhorAlinhamento = math.max(alinhamentoReto, alinhamentoCurva)
+
+                        if melhorAlinhamento >= 0.55 then
+                            local projecao = vetorParaJogador:Dot(direcaoBola)
+                            local pontoMaisProximo = part.Position + (direcaoBola * projecao)
+                            local distanciaLateral = (posJogadorPrevista - pontoMaisProximo).Magnitude
+                            local raioTotal = RAIO_HITBOX_JOGADOR + (part.Size.Magnitude * 0.35)
+                            local temCurvaForte = estado.taxaCurva.Magnitude > 1.5
+
+                            if distanciaLateral <= raioTotal or temCurvaForte then
+                                if tempoParaImpacto < menorTempoImpacto then
+                                    menorTempoImpacto = tempoParaImpacto
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local janelaIdeal = TEMPO_ANTECEDENCIA_CLIQUE + (pingCompleto * 0.7)
+    if menorTempoImpacto <= janelaIdeal then
+        if dispararDefesa() then
+            jaDefendeuNesteHighlight = true
+        end
+    end
+end)
+
+-- ==========================================
+-- 10. Anti-Proximity & Wall-Safe Teleport Loop
+-- ==========================================
+local LastDodgeTime = 0
+
+local function GetSafeWallPosition(originPos, direction, desiredDistance, ignoreList)
+    local flatDir = Vector3.new(direction.X, 0, direction.Z)
+    if flatDir.Magnitude < 0.01 then
+        flatDir = Vector3.new(0, 0, 1)
+    else
+        flatDir = flatDir.Unit
+    end
+
+    local rayParams = RaycastParams.new()
+    rayParams.FilterType = Enum.RaycastFilterType.Exclude
+    rayParams.FilterDescendantsInstances = ignoreList
+
+    -- Cast ray to check for walls before teleporting
+    local result = workspace:Raycast(originPos, flatDir * desiredDistance, rayParams)
+    if result then
+        -- Stop 3.5 studs before hitting the wall
+        local safeDist = math.max(0, result.Distance - 3.5)
+        return originPos + (flatDir * safeDist)
+    end
+
+    return originPos + (flatDir * desiredDistance)
+end
+
+RunService.Heartbeat:Connect(function()
+    if not CombatSettings.DodgeClosePlayers and not CombatSettings.Keep100Studs then
+        return
+    end
+
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+    if not root or not humanoid or humanoid.Health <= 0 then
+        return
+    end
+
+    local aliveFolder = workspace:FindFirstChild("Alive") or workspace:FindFirstChild("Alives")
+    local ignoreList = {char}
+    if SafeZonePillar then
+        table.insert(ignoreList, SafeZonePillar)
+    end
+
+    for _, otherPlayer in ipairs(Players:GetPlayers()) do
+        if otherPlayer ~= LocalPlayer and otherPlayer.Character then
+            local otherChar = otherPlayer.Character
+            -- Only check active arena players if Alive folder exists
+            if aliveFolder and not otherChar:IsDescendantOf(aliveFolder) then
+                continue
+            end
+
+            local otherRoot = otherChar:FindFirstChild("HumanoidRootPart")
+            if otherRoot then
+                local offset = root.Position - otherRoot.Position
+                local flatOffset = Vector3.new(offset.X, 0, offset.Z)
+                local dist = flatOffset.Magnitude
+
+                -- Option 2: Keep 100 studs away from all players without crossing walls
+                if CombatSettings.Keep100Studs and dist < 100 then
+                    local awayDir = (dist > 0.1) and flatOffset.Unit or (-root.CFrame.LookVector)
+                    local neededPush = (100 - dist) + 2
+                    local targetPos = GetSafeWallPosition(root.Position, awayDir, neededPush, ignoreList)
+                    root.CFrame = CFrame.new(targetPos) * (root.CFrame - root.CFrame.Position)
+                    break
+
+                -- Option 1: Detect player getting close (< 25 studs) and teleport backwards safely
+                elseif CombatSettings.DodgeClosePlayers and dist < 25 then
+                    local now = os.clock()
+                    if now - LastDodgeTime >= 0.15 then
+                        LastDodgeTime = now
+                        local backDir = -root.CFrame.LookVector
+                        local targetPos = GetSafeWallPosition(root.Position, backDir, 22, ignoreList)
+                        root.CFrame = CFrame.new(targetPos) * (root.CFrame - root.CFrame.Position)
+                        break
+                    end
+                end
+            end
+        end
+    end
+end)
