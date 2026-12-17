@@ -1481,6 +1481,30 @@ MenuBox:AddButton({
 })
 
 -- ==========================================
+-- 13.5. "Credits" Tab (English & Portuguese)
+-- ==========================================
+local CreditsTab = Window:AddTab("Credits", "user")
+local CreditsENBox = CreditsTab:AddLeftGroupbox("Credits & Development (EN)")
+local CreditsPTBox = CreditsTab:AddRightGroupbox("Créditos & Desenvolvimento (PT-BR)")
+
+-- English Credits
+CreditsENBox:AddLabel("Lead Developer: BloxLuauREVERSE", true)
+CreditsENBox:AddDivider()
+CreditsENBox:AddLabel(
+    "I, BloxLuauREVERSE, literally built everything in this hub from scratch. I reverse-engineered the game folders, discovered all the functions, coded the entire UI, ESP, Combat mechanics, Safe Zone, and Anti-Proximity systems all by myself. BloxLuau didn't help with the coding at all — he refused to help build it and only tried to help once by sending an Auto Parry script, which I turned down because I already had my own working version ready. However, he did help out on the creative side by giving ideas and testing features in-game.",
+    true
+)
+
+-- Portuguese Credits
+CreditsPTBox:AddLabel("Desenvolvedor Principal: BloxLuauREVERSE", true)
+CreditsPTBox:AddDivider()
+CreditsPTBox:AddLabel(
+    "Eu, BloxLuauREVERSE, fiz literalmente tudo neste hub do zero. Descobri todas as pastas e funções do jogo, programei toda a interface, ESP, sistemas de Combat, Safe Zone e Anti-Proximity totalmente sozinho. O BloxLuau não ajudou em nada no código — ele não quis ajudar a fazer e só tentou ajudar uma única vez mandando um Auto Parry, mas eu recusei porque eu já tinha o meu próprio pronto. Mesmo assim, ele ajudou na parte de dar ideias e testar as funções dentro do jogo.",
+    true
+)
+
+--
+========================================
 -- 15. ThemeManager & SaveManager Setup
 -- ==========================================
 ThemeManager:SetLibrary(Library)
@@ -1512,25 +1536,4 @@ SaveManager:LoadAutoloadConfig()
 
 Library:Notify("BloxLuau loaded! Welcome.", 4)
 
--- ==========================================
--- 13.5. "Credits" Tab (English & Portuguese)
--- ==========================================
-local CreditsTab = Window:AddTab("Credits", "user")
-local CreditsENBox = CreditsTab:AddLeftGroupbox("Credits & Development (EN)")
-local CreditsPTBox = CreditsTab:AddRightGroupbox("Créditos & Desenvolvimento (PT-BR)")
-
--- English Credits
-CreditsENBox:AddLabel("Lead Developer: BloxLuauREVERSE", true)
-CreditsENBox:AddDivider()
-CreditsENBox:AddLabel(
-    "I, BloxLuauREVERSE, literally built everything in this hub from scratch. I reverse-engineered the game folders, discovered all the functions, coded the entire UI, ESP, Combat mechanics, Safe Zone, and Anti-Proximity systems all by myself. BloxLuau didn't help with the coding at all — he refused to help build it and only tried to help once by sending an Auto Parry script, which I turned down because I already had my own working version ready. However, he did help out on the creative side by giving ideas and testing features in-game.",
-    true
-)
-
--- Portuguese Credits
-CreditsPTBox:AddLabel("Desenvolvedor Principal: BloxLuauREVERSE", true)
-CreditsPTBox:AddDivider()
-CreditsPTBox:AddLabel(
-    "Eu, BloxLuauREVERSE, fiz literalmente tudo neste hub do zero. Descobri todas as pastas e funções do jogo, programei toda a interface, ESP, sistemas de Combat, Safe Zone e Anti-Proximity totalmente sozinho. O BloxLuau não ajudou em nada no código — ele não quis ajudar a fazer e só tentou ajudar uma única vez mandando um Auto Parry, mas eu recusei porque eu já tinha o meu próprio pronto. Mesmo assim, ele ajudou na parte de dar ideias e testar as funções dentro do jogo.",
-    true
-)
+--thanks for using
