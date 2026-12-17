@@ -1404,3 +1404,110 @@ AdminToolsBox:AddButton({
         end)
     end
 })
+
+-- ==========================================
+-- 14. "Settings" Tab (Themes, Configs & Auto-Execute)
+-- ==========================================
+local ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
+local SaveManager = loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))()
+
+local SettingsTab = Window:AddTab("Settings", "settings")
+local MenuBox = SettingsTab:AddLeftGroupbox("Menu & Keybinds")
+
+local AutoExecEnabled = false
+
+-- Menu Keybind (PC)
+MenuBox:AddLabel("Menu Toggle Key"):AddKeyPicker("MenuKeybind", {
+    Default = "RightShift",
+    NoUI = true,
+    Text = "Menu Keybind"
+})
+Library.ToggleKeybind = Options.MenuKeybind
+
+-- Custom Cursor & Keybind List toggles
+MenuBox:AddToggle("ShowKeybindsToggle", {
+    Text = "Show Keybind List",
+    Default = false,
+    Callback = function(Value)
+        Library.KeybindFrame.Visible = Value
+    end
+})
+
+MenuBox:AddToggle("CustomCursorToggle", {
+    Text = "Custom Cursor",
+    Default = false,
+    Callback = function(Value)
+        Library.ShowCustomCursor = Value
+    end
+})
+
+MenuBox:AddDivider()
+
+-- Auto-Execute on Server Hop / Teleport
+MenuBox:AddToggle("AutoExecToggle", {
+    Text = "Auto-Execute on Teleport",
+    Default = false,
+    Callback = function(Value)
+        AutoExecEnabled = Value
+        if Value then
+            local queueFunc = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
+            if queueFunc then
+                Library:Notify("Auto-Execute enabled for teleports!", 3)
+            else
+                Library:Notify("Executor does not support queue_on_teleport.", 4)
+            end
+        end
+    end
+})
+
+-- Hook teleport event to re-queue script if Auto-Execute is ON
+LocalPlayer.OnTeleport:Connect(function()
+    if AutoExecEnabled then
+        local queueFunc = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
+        if queueFunc and _G.BloxLuauSource then
+            queueFunc(_G.BloxLuauSource)
+        end
+    end
+end)
+
+MenuBox:AddDivider()
+
+-- Unload Hub Button
+MenuBox:AddButton({
+    Text = "Unload BloxLuau Hub",
+    Func = function()
+        Library:Unload()
+    end
+})
+
+-- ==========================================
+-- 15. ThemeManager & SaveManager Setup
+-- ==========================================
+ThemeManager:SetLibrary(Library)
+SaveManager:SetLibrary(Library)
+
+-- Ignore menu keybind when saving gameplay configs
+SaveManager:IgnoreThemeSettings()
+SaveManager:SetIgnoreIndexes({"MenuKeybind"})
+
+-- Create folders for BloxLuau configs
+ThemeManager:SetFolder("BloxLuauHub")
+SaveManager:SetFolder("BloxLuauHub/BladeBall")
+
+-- Build Config Section (Right) and Theme Section (Left)
+SaveManager:BuildConfigSection(SettingsTab)
+ThemeManager:ApplyToTab(SettingsTab)
+
+-- Set BloxLuau Light Red as the default theme inside ThemeManager
+ThemeManager:SetDefaultTheme({
+    BackgroundColor = Color3.fromRGB(15, 15, 15),
+    MainColor = Color3.fromRGB(22, 22, 22),
+    AccentColor = Color3.fromRGB(255, 85, 85),
+    OutlineColor = Color3.fromRGB(60, 25, 25),
+    FontColor = Color3.fromRGB(255, 255, 255),
+})
+
+-- Load saved auto-config if the user set one
+SaveManager:LoadAutoloadConfig()
+
+Library:Notify("BloxLuau loaded! Welcome.", 4)
